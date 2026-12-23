@@ -14,7 +14,8 @@ const (
 	DBName     = "localshare"
 
 	ServerPort    = ":8080"
-	StorageDir    = "./storage"
+	// Пути указаны относительно папки backend, из которой запускается сервер.
+	StorageDir    = "../storage"
 	FrontendDir   = "../frontend"
 	MaxUploadSize = 500 << 20
 )
