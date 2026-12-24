@@ -57,7 +57,7 @@ button, a {
   padding: 9px 0;
 }
 button:hover { color: var(--text); }
-button:disabled { opacity: .6; cursor: wait; }
+button:disabled { opacity: .6; cursor: not-allowed; }
 button[hidden], .moon, [data-theme="light"] .sun { display: none; }
 [data-theme="light"] .moon { display: block; }
 #theme { padding: 10px; border-radius: 50%; }

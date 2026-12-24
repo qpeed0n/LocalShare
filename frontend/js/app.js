@@ -185,6 +185,13 @@ async function request(path, options) {
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(path, { ...options, signal: controller.signal, cache: 'no-store' });
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      if (location.port === '5500') {
+        throw new Error('Откройте LocalShare через http://127.0.0.1:8080/. Сейчас открыта страница Live Server на порту 5500.');
+      }
+      throw new Error('Сервер вернул неожиданный ответ.');
+    }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Ошибка сервера');
     return data;
