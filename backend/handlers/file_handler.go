@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -29,18 +30,41 @@ func (h *FileHandler) Register(mux *http.ServeMux) {
 }
 
 func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
-
-	r.Body = http.MaxBytesReader(w, r.Body, config.MaxUploadSize)
+	r.Body = http.MaxBytesReader(w, r.Body, config.MaxRequestSize)
+	defer func() {
+		if r.MultipartForm != nil {
+			if err := r.MultipartForm.RemoveAll(); err != nil {
+				log.Println("ошибка очистки временных файлов загрузки:", err)
+			}
+		}
+	}()
 
 	file, header, err := r.FormFile("file")
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			sendError(w, http.StatusRequestEntityTooLarge, "размер запроса превышает допустимый лимит")
+			return
+		}
 		sendError(w, 400, "файл не получен (слишком большой или нет поля \"file\")")
 		return
 	}
 	defer file.Close()
+	if header.Size > config.MaxUploadSize {
+		sendError(w, http.StatusRequestEntityTooLarge, "размер файла превышает 500 МиБ")
+		return
+	}
 
 	saved, err := h.service.Upload(file, header)
 	if err != nil {
+		if errors.Is(err, services.ErrFileTooLarge) {
+			sendError(w, http.StatusRequestEntityTooLarge, "размер файла превышает 500 МиБ")
+			return
+		}
+		if errors.Is(err, services.ErrInvalidFilename) {
+			sendError(w, http.StatusBadRequest, "неверное имя файла")
+			return
+		}
 		log.Println("ошибка загрузки:", err)
 		sendError(w, 500, "не удалось сохранить файл")
 		return

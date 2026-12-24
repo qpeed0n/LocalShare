@@ -42,6 +42,9 @@ func (r *FileRepository) GetAll() ([]models.File, error) {
 		}
 		files = append(files, f)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return files, nil
 }
 
@@ -56,6 +59,16 @@ func (r *FileRepository) GetByID(id int64) (*models.File, error) {
 }
 
 func (r *FileRepository) Delete(id int64) error {
-	_, err := r.db.Exec("DELETE FROM files WHERE id = ?", id)
-	return err
+	result, err := r.db.Exec("DELETE FROM files WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }

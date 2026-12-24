@@ -286,7 +286,7 @@ async function uploadFiles(files) {
       const label = (index + 1) + ' из ' + files.length + ' · ' + file.name;
       transfer.textContent = label;
       try {
-        if (file.size >= 500 * 1024 * 1024) throw new Error('Выберите файл меньше 500 МиБ.');
+        if (file.size > 500 * 1024 * 1024) throw new Error('Выберите файл размером не более 500 МиБ.');
         await sendFile(file, label);
         saved++;
       } catch (error) {
