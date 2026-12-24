@@ -18,8 +18,8 @@ func NewFileRepository(db *sql.DB) *FileRepository {
 func (r *FileRepository) Create(f *models.File) error {
 	f.UploadedAt = time.Now()
 	result, err := r.db.Exec(
-		"INSERT INTO files (name, stored_name, size, uploaded_at) VALUES (?, ?, ?, ?)",
-		f.Name, f.StoredName, f.Size, f.UploadedAt)
+		"INSERT INTO files (name, stored_name, size, uploaded_at, user_id) VALUES (?, ?, ?, ?, ?)",
+		f.Name, f.StoredName, f.Size, f.UploadedAt, f.UserID)
 	if err != nil {
 		return err
 	}
@@ -27,8 +27,15 @@ func (r *FileRepository) Create(f *models.File) error {
 	return err
 }
 
-func (r *FileRepository) GetAll() ([]models.File, error) {
-	rows, err := r.db.Query("SELECT id, name, stored_name, size, uploaded_at FROM files ORDER BY id DESC")
+func (r *FileRepository) GetAll(userID int64, since time.Time, allUsers bool) ([]models.File, error) {
+	query := "SELECT id, name, stored_name, size, uploaded_at, user_id FROM files WHERE uploaded_at >= ?"
+	args := []any{since}
+	if !allUsers {
+		query += " AND user_id = ?"
+		args = append(args, userID)
+	}
+	query += " ORDER BY id DESC"
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +44,7 @@ func (r *FileRepository) GetAll() ([]models.File, error) {
 	files := []models.File{}
 	for rows.Next() {
 		var f models.File
-		if err := rows.Scan(&f.ID, &f.Name, &f.StoredName, &f.Size, &f.UploadedAt); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.StoredName, &f.Size, &f.UploadedAt, &f.UserID); err != nil {
 			return nil, err
 		}
 		files = append(files, f)
@@ -50,8 +57,8 @@ func (r *FileRepository) GetAll() ([]models.File, error) {
 
 func (r *FileRepository) GetByID(id int64) (*models.File, error) {
 	var f models.File
-	err := r.db.QueryRow("SELECT id, name, stored_name, size, uploaded_at FROM files WHERE id = ?", id).
-		Scan(&f.ID, &f.Name, &f.StoredName, &f.Size, &f.UploadedAt)
+	err := r.db.QueryRow("SELECT id, name, stored_name, size, uploaded_at, user_id FROM files WHERE id = ?", id).
+		Scan(&f.ID, &f.Name, &f.StoredName, &f.Size, &f.UploadedAt, &f.UserID)
 	if err != nil {
 		return nil, err
 	}

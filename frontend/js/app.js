@@ -24,6 +24,20 @@ const table = document.querySelector('table');
 const body = table.querySelector('tbody');
 const empty = document.querySelector('#empty');
 const template = document.querySelector('#row');
+const auth = document.querySelector('#auth');
+const app = document.querySelector('#app');
+const authError = document.querySelector('#authError');
+const loginForm = document.querySelector('#loginForm');
+const registerForm = document.querySelector('#registerForm');
+const account = document.querySelector('#account');
+const adminPanel = document.querySelector('#adminPanel');
+const period = document.querySelector('#period');
+const usersButton = document.querySelector('#usersButton');
+const usersPanel = document.querySelector('#usersPanel');
+const usersBody = document.querySelector('#usersBody');
+const userInfo = document.querySelector('#userInfo');
+const authorHead = document.querySelector('#authorHead');
+let currentUser = null;
 
 const theme = document.querySelector('#theme');
 const filters = document.querySelector('nav');
@@ -124,6 +138,8 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'short', timeStyle: 'short'
 });
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const userNames = new Map();
+function authorName(id) { return userNames.get(id) || ('Пользователь #' + id); }
 
 function formatSize(bytes) {
   const units = ['Б', 'КиБ', 'МиБ', 'ГиБ'];
@@ -151,6 +167,9 @@ function makeRow(file) {
   const time = row.querySelector('time');
   time.dateTime = file.uploaded_at;
   time.textContent = dateFormat.format(new Date(file.uploaded_at));
+  const author = row.querySelector('.author');
+  author.hidden = currentUser.role !== 'admin';
+  author.textContent = authorName(file.user_id);
 
   const path = '/api/files/' + file.id;
   const link = row.querySelector('a');
@@ -222,10 +241,11 @@ function setBusy(value) {
 
 async function refresh() {
   if (busy || polling) return;
+  if (!currentUser) return;
   polling = true;
   const current = revision;
   try {
-    const files = await request('/api/files');
+    const files = await request('/api/files?period=' + encodeURIComponent(period.value));
     // Запрос мог начаться до загрузки или удаления файла.
     if (current !== revision) return;
     if (!Array.isArray(files)) throw new Error('Сервер не вернул список файлов.');
@@ -257,6 +277,58 @@ async function refresh() {
     if (!busy && current !== revision) refresh();
   }
 }
+
+async function loadSession() {
+  try {
+    currentUser = await request('/api/auth/me');
+    auth.hidden = true;
+    app.hidden = false;
+    account.textContent = currentUser.first_name + ' ' + currentUser.last_name + ' (' + currentUser.login + (currentUser.role === 'admin' ? ', админ' : '') + ')';
+    const isAdmin = currentUser.role === 'admin';
+    usersButton.hidden = !isAdmin;
+    authorHead.hidden = !isAdmin;
+    if (isAdmin) await loadUsers();
+    refresh();
+  } catch { auth.hidden = false; app.hidden = true; }
+}
+
+app.hidden = true;
+auth.hidden = false;
+
+async function loadUsers() {
+  try {
+    const users = await request('/api/admin/users');
+    userNames.clear();
+    for (const user of users) userNames.set(user.id, user.first_name + ' ' + user.last_name);
+    usersBody.replaceChildren(...users.map(user => {
+      const row = document.createElement('tr');
+      for (const value of [user.first_name, user.last_name, user.login, user.role === 'admin' ? 'Администратор' : 'Пользователь']) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      row.onclick = () => { userInfo.textContent = 'Выбран: ' + user.first_name + ' ' + user.last_name + ' (' + user.login + ')'; };
+      return row;
+    }));
+  } catch (error) { userInfo.textContent = error.message; }
+}
+
+usersButton.onclick = () => { app.hidden = true; usersPanel.hidden = false; loadUsers(); };
+document.querySelector('#backFiles').onclick = () => { usersPanel.hidden = true; app.hidden = false; refresh(); };
+
+async function submitAuth(form, path) {
+  authError.textContent = '';
+  const data = Object.fromEntries(new FormData(form));
+  try { await request(path, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) }); loadSession(); }
+  catch (error) { authError.textContent = error.message; }
+}
+
+loginForm.onsubmit = event => { event.preventDefault(); submitAuth(loginForm, '/api/auth/login'); };
+registerForm.onsubmit = event => { event.preventDefault(); submitAuth(registerForm, '/api/auth/register'); };
+document.querySelector('#showRegister').onclick = () => { loginForm.hidden = true; registerForm.hidden = false; };
+document.querySelector('#showLogin').onclick = () => { loginForm.hidden = false; registerForm.hidden = true; };
+document.querySelector('#logout').onclick = async () => { await request('/api/auth/logout', {method: 'POST'}); location.reload(); };
+period.onchange = refresh;
 
 function sendFile(file, label) {
   return new Promise((resolve, reject) => {
@@ -351,7 +423,7 @@ if (location.protocol === 'file:') {
   document.querySelector('#local').hidden = false;
 } else {
   retry.onclick = refresh;
-  refresh();
+  loadSession();
   setInterval(() => { if (!document.hidden) refresh(); }, 5000);
   document.onvisibilitychange = () => { if (!document.hidden) refresh(); };
 }

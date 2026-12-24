@@ -28,6 +28,31 @@
     </div>
   </div>
   <main class="wrap">
+    <section id="auth" class="auth">
+      <div id="authError" role="alert"></div>
+      <form id="loginForm">
+        <h1>Вход</h1>
+        <input name="login" placeholder="Логин" required autocomplete="username">
+        <input name="password" type="password" placeholder="Пароль" required autocomplete="current-password">
+        <button type="submit">Войти</button>
+        <button type="button" id="showRegister">Регистрация</button>
+      </form>
+      <form id="registerForm" hidden>
+        <h1>Регистрация</h1>
+        <input name="firstName" placeholder="Имя" required>
+        <input name="lastName" placeholder="Фамилия" required>
+        <input name="login" placeholder="Логин" required autocomplete="username">
+        <input name="password" type="password" placeholder="Пароль (от 4 символов)" required minlength="4" autocomplete="new-password">
+        <button type="submit">Создать аккаунт</button>
+        <button type="button" id="showLogin">Назад ко входу</button>
+      </form>
+    </section>
+    <section id="app" hidden>
+    <div class="account"><span id="account"></span><button id="logout">Выйти</button></div>
+    <div class="controls">
+      <label>Период <select id="period"><option value="hour">Час</option><option value="day">День</option><option value="month" selected>Месяц</option></select></label>
+      <button id="usersButton" hidden>Пользователи</button>
+    </div>
     <header>
       <h1>Файлы <span id="count"></span></h1>
       <input type="file" multiple id="file" hidden>
@@ -59,7 +84,8 @@
       <thead>
         <tr><th><button data-sort="name">Имя</button></th>
           <th><button data-sort="size">Размер</button></th>
-          <th><button data-sort="uploaded_at">Дата загрузки</button></th><th aria-label="Действия"></th></tr>
+          <th><button data-sort="uploaded_at">Дата загрузки</button></th>
+          <th id="authorHead" hidden>Автор</th><th aria-label="Действия"></th></tr>
       </thead>
       <tbody></tbody>
     </table>
@@ -73,10 +99,19 @@
       <button id="choose">Выбрать на компьютере</button>
       <small>Размер каждого файла — до 500 МиБ</small>
     </div>
-    <div id="noMatch" hidden>
+      <div id="noMatch" hidden>
       <span>Ничего не найдено</span>
       <button id="reset">Показать все файлы</button>
     </div>
+    </section>
+    <section id="usersPanel" hidden>
+      <h1>Пользователи <button id="backFiles">К файлам</button></h1>
+      <div id="userInfo"></div>
+      <table aria-label="Пользователи">
+        <thead><tr><th>Имя</th><th>Фамилия</th><th>Логин</th><th>Роль</th></tr></thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+    </section>
     <div id="overlay" hidden>Отпустите файлы для загрузки</div>
   </main>
   <template id="row">
@@ -84,6 +119,7 @@
       <td class="name"><div><svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><path d="M3 1h9l5 5v15H3ZM12 1v6h5M7 12h6m-6 4h4"/></svg><span dir="auto"></span></div></td>
       <td class="size"></td>
       <td><time></time></td>
+      <td class="author" hidden></td>
       <td class="actions"><a download>Скачать</a><button>Удалить</button></td>
     </tr>
   </template>

@@ -9,4 +9,5 @@ type File struct {
 	UploadedAt time.Time `json:"uploaded_at"`
 
 	StoredName string `json:"-"`
+	UserID     int64  `json:"user_id"`
 }

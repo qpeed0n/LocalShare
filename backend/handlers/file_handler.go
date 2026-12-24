@@ -8,17 +8,20 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"localshare/config"
+	"localshare/repository"
 	"localshare/services"
 )
 
 type FileHandler struct {
 	service *services.FileService
+	users   *repository.UserRepository
 }
 
-func NewFileHandler(service *services.FileService) *FileHandler {
-	return &FileHandler{service: service}
+func NewFileHandler(service *services.FileService, users *repository.UserRepository) *FileHandler {
+	return &FileHandler{service: service, users: users}
 }
 
 func (h *FileHandler) Register(mux *http.ServeMux) {
@@ -30,6 +33,11 @@ func (h *FileHandler) Register(mux *http.ServeMux) {
 }
 
 func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
+	user, err := currentUser(h.users, r)
+	if err != nil {
+		sendError(w, http.StatusUnauthorized, "требуется вход")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, config.MaxRequestSize)
 	defer func() {
 		if r.MultipartForm != nil {
@@ -55,7 +63,7 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	saved, err := h.service.Upload(file, header)
+	saved, err := h.service.Upload(file, header, user.ID)
 	if err != nil {
 		if errors.Is(err, services.ErrFileTooLarge) {
 			sendError(w, http.StatusRequestEntityTooLarge, "размер файла превышает 500 МиБ")
@@ -73,7 +81,18 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FileHandler) List(w http.ResponseWriter, r *http.Request) {
-	files, err := h.service.GetAll()
+	user, err := currentUser(h.users, r)
+	if err != nil {
+		sendError(w, http.StatusUnauthorized, "требуется вход")
+		return
+	}
+	since := time.Now().Add(-30 * 24 * time.Hour)
+	if period := r.URL.Query().Get("period"); period == "hour" {
+		since = time.Now().Add(-time.Hour)
+	} else if period == "day" {
+		since = time.Now().Add(-24 * time.Hour)
+	}
+	files, err := h.service.GetAll(user.ID, since, user.Role == "admin")
 	if err != nil {
 		log.Println("ошибка списка:", err)
 		sendError(w, 500, "не удалось получить список файлов")
@@ -83,6 +102,11 @@ func (h *FileHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FileHandler) Get(w http.ResponseWriter, r *http.Request) {
+	user, authErr := currentUser(h.users, r)
+	if authErr != nil {
+		sendError(w, http.StatusUnauthorized, "требуется вход")
+		return
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		sendError(w, 400, "неверный id")
@@ -96,12 +120,21 @@ func (h *FileHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Println("ошибка:", err)
 		sendError(w, 500, "ошибка сервера")
+		return
+	}
+	if user.Role != "admin" && f.UserID != user.ID {
+		sendError(w, http.StatusForbidden, "нет доступа")
 		return
 	}
 	sendJSON(w, 200, f)
 }
 
 func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
+	user, authErr := currentUser(h.users, r)
+	if authErr != nil {
+		sendError(w, http.StatusUnauthorized, "требуется вход")
+		return
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		sendError(w, 400, "неверный id")
@@ -115,6 +148,10 @@ func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Println("ошибка:", err)
 		sendError(w, 500, "ошибка сервера")
+		return
+	}
+	if user.Role != "admin" && f.UserID != user.ID {
+		sendError(w, http.StatusForbidden, "нет доступа")
 		return
 	}
 
@@ -123,19 +160,32 @@ func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	user, authErr := currentUser(h.users, r)
+	if authErr != nil {
+		sendError(w, http.StatusUnauthorized, "требуется вход")
+		return
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		sendError(w, 400, "неверный id")
 		return
 	}
-	err = h.service.Delete(id)
-	if err == sql.ErrNoRows {
+	f, getErr := h.service.GetByID(id)
+	if getErr == sql.ErrNoRows {
 		sendError(w, 404, "файл не найден")
 		return
 	}
-	if err != nil {
+	if getErr != nil {
+		sendError(w, 500, "ошибка сервера")
+		return
+	}
+	if user.Role != "admin" && f.UserID != user.ID {
+		sendError(w, http.StatusForbidden, "нет доступа")
+		return
+	}
+	if err := h.service.Delete(id); err != nil {
 		log.Println("ошибка удаления:", err)
-		sendError(w, 500, "не удалось удалить файл")
+		sendError(w, http.StatusInternalServerError, "не удалось удалить файл")
 		return
 	}
 	sendJSON(w, 200, map[string]string{"message": "файл удалён"})

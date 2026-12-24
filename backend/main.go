@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"localshare/config"
 	"localshare/handlers"
@@ -25,18 +26,24 @@ func main() {
 	defer db.Close()
 
 	repo := repository.NewFileRepository(db)
+	users := repository.NewUserRepository(db)
 	service, err := services.NewFileServiceWithError(repo, storageDir)
 	if err != nil {
 		log.Fatal("не удалось подготовить папку файлов: ", err)
 	}
-	handler := handlers.NewFileHandler(service)
+	handler := handlers.NewFileHandler(service, users)
+	auth := handlers.NewAuthHandler(users)
+	admin := handlers.NewAdminHandler(users)
 
 	mux := http.NewServeMux()
 	handler.Register(mux)
+	auth.Register(mux)
+	admin.Register(mux)
 	mux.Handle("/", http.FileServer(http.Dir(frontendDir)))
 
 	printAddresses()
-	log.Fatal(http.ListenAndServe(config.ServerAddress(), mux))
+	server := &http.Server{Addr: config.ServerAddress(), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	log.Fatal(server.ListenAndServe())
 }
 
 func printAddresses() {

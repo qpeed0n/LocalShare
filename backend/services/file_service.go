@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"localshare/config"
@@ -45,7 +46,7 @@ func NewFileServiceWithError(repo *repository.FileRepository, storageDir string)
 	return &FileService{repo: repo, storageDir: storageDir}, nil
 }
 
-func (s *FileService) Upload(file multipart.File, header *multipart.FileHeader) (*models.File, error) {
+func (s *FileService) Upload(file multipart.File, header *multipart.FileHeader, userID int64) (*models.File, error) {
 	if file == nil || header == nil {
 		return nil, ErrInvalidFilename
 	}
@@ -81,6 +82,7 @@ func (s *FileService) Upload(file multipart.File, header *multipart.FileHeader) 
 		Name:       name,
 		StoredName: storedName,
 		Size:       size,
+		UserID:     userID,
 	}
 	if err := s.repo.Create(f); err != nil {
 		os.Remove(s.PathOf(storedName))
@@ -89,8 +91,8 @@ func (s *FileService) Upload(file multipart.File, header *multipart.FileHeader) 
 	return f, nil
 }
 
-func (s *FileService) GetAll() ([]models.File, error) {
-	return s.repo.GetAll()
+func (s *FileService) GetAll(userID int64, since time.Time, allUsers bool) ([]models.File, error) {
+	return s.repo.GetAll(userID, since, allUsers)
 }
 
 func (s *FileService) GetByID(id int64) (*models.File, error) {
